@@ -1,0 +1,14 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>waiting</title></head>
+<body>
+<script>
+// Two images through the test proxy: one ordinary host (control) and one
+// .onion host. Only the control may reach the network.
+let done = 0;
+function finish() { if (++done === 3) document.title = "subresources done"; }
+function add(src) { const i = new Image(); i.onload = finish; i.onerror = finish; i.src = src; document.body.appendChild(i); }
+add("http://control.test/pixel.png");
+add("http://benzaitenfixtureaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.onion/pixel.png");
+fetch("http://benzaitenfixture.i2p/x").then(finish, finish);
+</script>
+</body></html>

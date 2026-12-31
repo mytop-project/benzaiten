@@ -1,0 +1,14 @@
+<!DOCTYPE RCC>
+<RCC version="1.0">
+  <qresource prefix="/benzaiten">
+    <file alias="Main.qml">qml/Main.qml</file>
+    <file alias="TabContent.qml">qml/TabContent.qml</file>
+    <file alias="AddressField.qml">qml/AddressField.qml</file>
+    <file alias="SearchField.qml">qml/SearchField.qml</file>
+    <file alias="EngineChip.qml">qml/EngineChip.qml</file>
+    <file alias="OnionDialog.qml">qml/OnionDialog.qml</file>
+    <file alias="NotAvailablePage.qml">qml/NotAvailablePage.qml</file>
+    <file alias="AboutEnginesPage.qml">qml/AboutEnginesPage.qml</file>
+    <file alias="TabsOverviewPage.qml">qml/TabsOverviewPage.qml</file>
+  </qresource>
+</RCC>

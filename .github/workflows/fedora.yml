@@ -1,0 +1,130 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Qualification build: manual dispatch only, for any branch, tag or commit.
+name: Benzaiten Fedora build and tests
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag or commit SHA to build
+        required: true
+        default: develop
+  workflow_call:
+    inputs:
+      ref:
+        type: string
+        required: true
+permissions:
+  contents: read
+jobs:
+  fedora-45:
+    runs-on: ubuntu-24.04
+    container: fedora:45
+    env:
+      LANG: C.UTF-8
+    steps:
+      - name: Prepare source checkout
+        run: dnf -y install git rpm-build findutils
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - name: Resolve the exact commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          sha="$(git rev-parse HEAD)"
+          echo "SOURCE_SHA=$sha" >> "$GITHUB_ENV"
+          echo "Building ${{ inputs.ref }} at $sha"
+      - name: Install build dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          spec=packaging/fedora/onii-benzaiten.spec
+          mapfile -t build_requires < <(sed -n 's/^BuildRequires:[[:space:]]*//p' "$spec")
+          dnf -y install "${build_requires[@]}" kf6-kirigami qt6-qtdeclarative procps-ng
+          pkg-config --modversion wpe-webkit-2.0 wpe-platform-2.0 wpe-platform-headless-2.0
+      - name: Build and run the core and engine tests
+        shell: bash
+        env:
+          # The CI container has no user namespaces for WebKit's bubblewrap
+          # sandbox. Test pages are synthetic local fixtures only.
+          WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS: "1"
+        run: |
+          set -euo pipefail
+          meson setup build --prefix=/usr --libdir=lib64
+          meson compile -C build
+          meson test -C build --print-errorlogs --verbose
+      - name: Build the RPMs
+        shell: bash
+        run: |
+          set -euo pipefail
+          top="$RUNNER_TEMP/rpmbuild"
+          mkdir -p "$top/SOURCES" out
+          git archive --format=tar.gz --prefix=benzaiten-0.1.0/ HEAD > "$top/SOURCES/benzaiten-0.1.0.tar.gz"
+          rpmbuild -bb --define "_topdir $top" --define "build_release $GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" \
+            packaging/fedora/onii-benzaiten.spec
+          cp "$top"/RPMS/*/onii-benzaiten*.rpm out/
+          printf '%s\n' "$SOURCE_SHA" > out/source-revision.txt
+          (cd out && sha256sum ./*.rpm source-revision.txt > SHA256SUMS)
+          ls -l out
+      - name: Install the RPMs and test the installed browser
+        shell: bash
+        env:
+          WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS: "1"
+          QT_QPA_PLATFORM: offscreen
+          QT_QUICK_BACKEND: software
+        run: |
+          set -euo pipefail
+          dnf -y install out/onii-benzaiten-[0-9]*.rpm out/onii-benzaiten-engine-webkit-*.rpm
+          test -x /usr/bin/benzaiten
+          test -f /usr/lib64/benzaiten/engines/webkit-wpe.rei-module
+          benzaiten --version
+          mkdir -p evidence
+          export XDG_RUNTIME_DIR="$(mktemp -d)" HOME="$(mktemp -d)"
+          fixtures="file://$GITHUB_WORKSPACE/tests/fixtures"
+          run() { # name layout address [extra env...]
+            local name="$1" layout="$2" address="$3"; shift 3
+            env BENZAITEN_TEST_LOG="evidence/$name.log" BENZAITEN_TEST_SCREENSHOT="evidence/$name.png" \
+                BENZAITEN_TEST_QUIT_AFTER_MS=12000 BENZAITEN_TEST_LAYOUT="$layout" "$@" \
+                timeout 90 benzaiten "$address" > "evidence/$name.out" 2>&1 || { cat "evidence/$name.out"; exit 1; }
+            echo "== $name"; cat "evidence/$name.log"
+          }
+          # 1. A local page loads through the real window (wide and narrow).
+          run page-wide wide "$fixtures/basic.html"
+          grep -Fx "LAYOUT wide" evidence/page-wide.log
+          grep -Fx "TITLE Benzaiten fixture" evidence/page-wide.log
+          grep -q "^LOADED $fixtures/basic.html" evidence/page-wide.log
+          grep -Fx "FRAME" evidence/page-wide.log
+          run page-narrow narrow "$fixtures/basic.html"
+          grep -Fx "LAYOUT narrow" evidence/page-narrow.log
+          grep -Fx "TITLE Benzaiten fixture" evidence/page-narrow.log
+          # 2. A typed .onion address shows the dialog and is never loaded.
+          #    A proxy that refuses everything would turn any request into a
+          #    failed load, so no FAILED or LOADED line may name the address.
+          onion=benzaitenfixtureaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.onion
+          run onion wide "$onion" BENZAITEN_PROXY=http://127.0.0.1:9
+          grep -q "^ROUTE onion https://$onion/" evidence/onion.log
+          grep -q "^DIALOG onion https://$onion/" evidence/onion.log
+          ! grep -E "^(LOADED|FAILED|URI) .*\.onion" evidence/onion.log
+          # 3. A typed .i2p address goes to the not-available page, nothing sent.
+          run i2p wide "benzaitenfixture.i2p" BENZAITEN_PROXY=http://127.0.0.1:9
+          grep -q "^ROUTE i2p https://benzaitenfixture.i2p/" evidence/i2p.log
+          grep -Fx "NOTAVAILABLE i2p" evidence/i2p.log
+          ! grep -E "^(LOADED|FAILED|URI) .*\.i2p" evidence/i2p.log
+          # 4. A failed load shows the error page.
+          run failed wide "http://fail.test/" BENZAITEN_PROXY=http://127.0.0.1:9
+          grep -q "^FAILED http://fail.test/" evidence/failed.log
+          grep -Fx "STATE failed" evidence/failed.log
+          # 5. Plain words go to the search engine, not the address bar's guesses.
+          run search wide "rice pudding" BENZAITEN_PROXY=http://127.0.0.1:9
+          grep -q "^FAILED https://duckduckgo.com/?q=rice+pudding" evidence/search.log
+          ls -l evidence
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: benzaiten-fedora-45-x86_64
+          path: |
+            out/
+            evidence/
+          if-no-files-found: warn
