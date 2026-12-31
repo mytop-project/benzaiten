@@ -40,7 +40,7 @@ jobs:
           test "$(cat artifact/out/source-revision.txt)" = "${{ github.sha }}"
           (cd artifact/out && sha256sum -c SHA256SUMS)
           short="$(printf %s "${{ github.sha }}" | cut -c1-12)"
-          gh release create "unstable-$short" artifact/out/*.rpm artifact/out/SHA256SUMS artifact/out/source-revision.txt \
+          gh release create "unstable-$short" artifact/out/*.rpm artifact/out/SHA256SUMS artifact/out/source-revision.txt artifact/out/engine-provenance.txt \
             --repo "${{ github.repository }}" --target "${{ github.sha }}" --prerelease \
             --title "Benzaiten unstable $short" \
             --notes "Unstable build of ${{ github.sha }}, qualified by the Fedora build and tests in this run."

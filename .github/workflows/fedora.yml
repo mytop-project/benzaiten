@@ -43,8 +43,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          spec=packaging/fedora/onii-benzaiten.spec
-          mapfile -t build_requires < <(sed -n 's/^BuildRequires:[[:space:]]*//p' "$spec")
+          mapfile -t build_requires < <(sed -n 's/^BuildRequires:[[:space:]]*//p' packaging/fedora/*.spec | sort -u)
           dnf -y install "${build_requires[@]}" kf6-kirigami qt6-qtdeclarative procps-ng \
             nss atk at-spi2-atk cups-libs libdrm mesa-libgbm libxkbcommon alsa-lib pango cairo \
             libXcomposite libXdamage libXrandr libXfixes libXext libX11 libxcb dbus-libs expat
@@ -101,9 +100,12 @@ jobs:
           mkdir -p "$top/SOURCES" out
           git archive --format=tar.gz --prefix=benzaiten-0.1.0/ HEAD > "$top/SOURCES/benzaiten-0.1.0.tar.gz"
           cp "$CEF_TARBALL" "$top/SOURCES/"
-          rpmbuild -bb --define "_topdir $top" --define "build_release $GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" \
-            --define "cef_tarball $(basename "$CEF_TARBALL")" --define "cef_version $CEF_VERSION" \
-            packaging/fedora/onii-benzaiten.spec
+          defs=(--define "_topdir $top" --define "build_release $GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT")
+          # The browser: shell, core library, headers. No CEF.
+          rpmbuild -bb "${defs[@]}" packaging/fedora/onii-benzaiten.spec
+          # The Blink engine, its own package with CEF's version.
+          rpmbuild -bb "${defs[@]}" --define "cef_tarball $(basename "$CEF_TARBALL")" \
+            --define "cef_version $CEF_VERSION" packaging/fedora/onii-benzaiten-engine-blink.spec
           cp "$top"/RPMS/*/onii-benzaiten*.rpm out/
           printf '%s\n' "$SOURCE_SHA" > out/source-revision.txt
           printf 'CEF %s (Chromium %s), sha1 %s\n' "$CEF_VERSION" "$CEF_CHROMIUM_VERSION" "$CEF_SHA1" > out/engine-provenance.txt
@@ -116,12 +118,28 @@ jobs:
           QT_QUICK_BACKEND: software
         run: |
           set -euo pipefail
-          dnf -y install out/onii-benzaiten-[0-9]*.rpm out/onii-benzaiten-libs-*.rpm out/onii-benzaiten-engine-blink-*.rpm
-          test -x /usr/bin/benzaiten
-          test -f /usr/lib64/benzaiten/engines/blink-cef.rei-module
-          benzaiten --version
           mkdir -p evidence
           export XDG_RUNTIME_DIR="$(mktemp -d)" HOME="$(mktemp -d)"
+          # A. The browser installs without an engine and says so.
+          dnf -y install --setopt=install_weak_deps=False out/onii-benzaiten-[0-9]*.rpm out/onii-benzaiten-libs-*.rpm
+          test -x /usr/bin/benzaiten
+          ! rpm -q onii-benzaiten-engine-blink >/dev/null 2>&1 || exit 1
+          rpm -q --recommends onii-benzaiten | grep -Fx onii-benzaiten-engine-blink
+          rpm -q --provides onii-benzaiten | grep -Fx "benzaiten-rei-host = 0.1"
+          benzaiten --version
+          env BENZAITEN_TEST_LOG=evidence/installed-noengine.log BENZAITEN_TEST_QUIT_AFTER_MS=8000 \
+            BENZAITEN_TEST_LAYOUT=wide timeout 60 benzaiten "" > evidence/installed-noengine.out 2>&1 \
+            || { cat evidence/installed-noengine.out; exit 1; }
+          grep -Fx "STATE noengine" evidence/installed-noengine.log
+          # B. The engine package carries its own version, manifest and REI range.
+          eng="$(ls out/onii-benzaiten-engine-blink-[0-9]*.rpm)"
+          rpm -qp --qf '%{VERSION}\n' "$eng" | grep -Fx "${CEF_VERSION%%+*}"
+          rpm -qp --requires "$eng" | tee /dev/stderr | grep -F "benzaiten-rei-host >= 0.1 with benzaiten-rei-host < 0.2"
+          rpm -qp --provides "$eng" | grep -F "benzaiten-engine(blink-cef)"
+          ! rpm -qpl "$eng" | grep -E '^/usr/(bin|include)/|libbenzaiten-core' || exit 1
+          dnf -y install "$eng"
+          test -f /usr/lib64/benzaiten/engines/blink-cef.rei-module
+          grep -Fx "engine_version = $CEF_VERSION" /usr/lib64/benzaiten/engines/blink-cef.rei-module
           fixtures="file://$GITHUB_WORKSPACE/tests/fixtures"
           run() { # name layout address [extra env...]
             local name="$1" layout="$2" address="$3"; shift 3
@@ -144,12 +162,12 @@ jobs:
           run onion wide "$onion" BENZAITEN_PROXY=http://127.0.0.1:9
           grep -q "^ROUTE onion https://$onion/" evidence/onion.log
           grep -q "^DIALOG onion https://$onion/" evidence/onion.log
-          ! grep -E "^(LOADED|FAILED|URI) .*\.onion" evidence/onion.log
+          ! grep -E "^(LOADED|FAILED|URI) .*\.onion" evidence/onion.log || exit 1
           # 3. A typed .i2p address goes to the not-available page, nothing sent.
           run i2p wide "benzaitenfixture.i2p" BENZAITEN_PROXY=http://127.0.0.1:9
           grep -q "^ROUTE i2p https://benzaitenfixture.i2p/" evidence/i2p.log
           grep -Fx "NOTAVAILABLE i2p" evidence/i2p.log
-          ! grep -E "^(LOADED|FAILED|URI) .*\.i2p" evidence/i2p.log
+          ! grep -E "^(LOADED|FAILED|URI) .*\.i2p" evidence/i2p.log || exit 1
           # 4. A failed load shows the error page.
           run failed wide "http://fail.test/" BENZAITEN_PROXY=http://127.0.0.1:9
           grep -q "^FAILED http://fail.test/" evidence/failed.log
@@ -157,6 +175,10 @@ jobs:
           # 5. Plain words go to the search engine.
           run search wide "rice pudding" BENZAITEN_PROXY=http://127.0.0.1:9
           grep -q "^FAILED https://duckduckgo.com/?q=rice+pudding" evidence/search.log
+          # 6. Removing the engine leaves the browser installed.
+          dnf -y remove onii-benzaiten-engine-blink
+          rpm -q onii-benzaiten onii-benzaiten-libs
+          ! test -e /usr/lib64/benzaiten/engines/blink-cef.rei-module || exit 1
           ls -l evidence
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
