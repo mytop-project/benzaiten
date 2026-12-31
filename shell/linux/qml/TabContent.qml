@@ -25,12 +25,15 @@ Item {
         onOnionRequested: uri => tab.onionRequested(uri)
         onI2pRequested: uri => tab.i2pRequested(uri)
         onNewTabRequested: uri => tab.newTabRequested(uri)
-        onPageStateChanged: {
+        function logState() {
             if (pageState === BrowserView.Failed) EngineHost.testLog("STATE failed")
             else if (pageState === BrowserView.Crashed) EngineHost.testLog("STATE crashed")
             else if (pageState === BrowserView.TlsError) EngineHost.testLog("STATE tls")
             else if (pageState === BrowserView.NoEngine) EngineHost.testLog("STATE noengine")
         }
+        onPageStateChanged: logState()
+        // The no-engine state is set before QML connects to the signal.
+        Component.onCompleted: logState()
     }
 
     // Shell-drawn states cover the page.
