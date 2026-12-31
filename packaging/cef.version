@@ -1,3 +1,4 @@
 # CEF build used for the Blink core. "stable" takes the newest stable Linux
 # build from CEF's official build index; a full version string pins one.
-stable
+# Pinned 2026-12-31: the stable build at the time (Chromium 150.0.7871.323).
+150.0.26+g3457369+chromium-150.0.7871.323

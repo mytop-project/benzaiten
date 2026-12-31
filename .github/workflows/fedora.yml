@@ -26,7 +26,7 @@ jobs:
       BENZAITEN_ENGINE_ARGS: "--no-sandbox --disable-gpu"
     steps:
       - name: Prepare source checkout
-        run: dnf -y install git rpm-build findutils python3 bzip2
+        run: dnf -y install git rpm-build findutils python3 bzip2 xz
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ inputs.ref }}
@@ -59,7 +59,7 @@ jobs:
           set -euo pipefail
           root="$RUNNER_TEMP/cef"
           mkdir -p "$root"
-          tar -xjf "$CEF_TARBALL" -C "$root" --strip-components=1
+          tar -xaf "$CEF_TARBALL" -C "$root" --strip-components=1
           cmake -S "$root" -B "$root/build" -DCMAKE_BUILD_TYPE=Release
           cmake --build "$root/build" --target libcef_dll_wrapper -j 4
           cp -a "$root/Resources/." "$root/Release/"

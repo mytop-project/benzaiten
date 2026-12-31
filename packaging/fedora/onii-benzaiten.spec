@@ -64,7 +64,7 @@ The C headers of the Rainbow Engine Interface (REI) and libbenzaiten-core.
 %prep
 %autosetup -n benzaiten-%{version}
 mkdir -p cef
-tar -xjf %{SOURCE1} -C cef --strip-components=1
+tar -xaf %{SOURCE1} -C cef --strip-components=1
 
 %build
 cmake -S cef -B cef/build -DCMAKE_BUILD_TYPE=Release
