@@ -39,9 +39,8 @@ jobs:
       - name: Show which WPE WebKit development packages Fedora offers
         shell: bash
         run: |
-          dnf -y install dnf5-plugins >/dev/null 2>&1 || true
-          dnf repoquery --whatprovides 'pkgconfig(wpe-*)' --qf '%{name}-%{version}\n' 2>/dev/null | sort -u || true
-          for p in $(dnf repoquery --whatprovides 'pkgconfig(wpe-*)' --qf '%{name}\n' 2>/dev/null | sort -u); do
+          dnf repoquery --qf '%{name} %{version}\n' 'wpewebkit*' 'libwpe*' 'wpebackend*' 'webkitgtk*' 'webkit2gtk*' 2>&1 | sort -u || true
+          for p in $(dnf repoquery --qf '%{name}\n' 'wpewebkit*devel' 'libwpe*devel' 2>/dev/null | sort -u); do
             echo "== $p"; dnf repoquery -l "$p" 2>/dev/null | grep '\.pc$' || true
           done
       - name: Install build dependencies
