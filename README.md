@@ -1,6 +1,6 @@
 # Benzaiten
 
-Benzaiten is the Onii Rainbow web browser: one browser for Lavender (Linux desktop), Lilac (Linux mobile) and OniiDroid (Android). Engines are separate modules behind the Rainbow Engine Interface (REI), so engines and the browser update on their own schedules.
+Benzaiten is the Onii Rainbow web browser: one browser for Lavender (Linux desktop), Lilac (Linux mobile) and Android, as a standalone Android app. Engines are separate modules behind the Rainbow Engine Interface (REI), so engines and the browser update on their own schedules.
 
 Design of record: [tracker #1029](https://github.com/mytop-project/tracker/issues/1029). This repository holds code only; designs, decisions and mockups live in the tracker.
 

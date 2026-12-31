@@ -25,7 +25,7 @@ Requires:       qt6-qtdeclarative
 Requires:       %{name}-engine-webkit%{?_isa} = %{version}-%{release}
 
 %description
-Benzaiten is one browser for Lavender, Lilac and OniiDroid. Engines are
+Benzaiten is one browser for Lavender, Lilac and Android. Engines are
 separate modules behind the Rainbow Engine Interface; this package holds
 the Linux shell.
 
