@@ -3,7 +3,7 @@ project('benzaiten', ['c', 'cpp'],
   version: '0.1.0',
   license: 'GPL-3.0-or-later',
   meson_version: '>= 1.3',
-  default_options: ['c_std=c11', 'cpp_std=c++17', 'warning_level=2', 'buildtype=debugoptimized'])
+  default_options: ['c_std=c11', 'cpp_std=c++20', 'warning_level=2', 'buildtype=debugoptimized'])
 
 engine_dir = get_option('prefix') / get_option('libdir') / 'benzaiten' / 'engines'
 rei_inc = include_directories('include')
