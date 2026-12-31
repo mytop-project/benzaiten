@@ -36,6 +36,14 @@ jobs:
           sha="$(git rev-parse HEAD)"
           echo "SOURCE_SHA=$sha" >> "$GITHUB_ENV"
           echo "Building ${{ inputs.ref }} at $sha"
+      - name: Show which WPE WebKit development packages Fedora offers
+        shell: bash
+        run: |
+          dnf -y install dnf5-plugins >/dev/null 2>&1 || true
+          dnf repoquery --whatprovides 'pkgconfig(wpe-*)' --qf '%{name}-%{version}\n' 2>/dev/null | sort -u || true
+          for p in $(dnf repoquery --whatprovides 'pkgconfig(wpe-*)' --qf '%{name}\n' 2>/dev/null | sort -u); do
+            echo "== $p"; dnf repoquery -l "$p" 2>/dev/null | grep '\.pc$' || true
+          done
       - name: Install build dependencies
         shell: bash
         run: |
