@@ -48,9 +48,15 @@ jobs:
         run: |
           set -euo pipefail
           spec=packaging/fedora/onii-benzaiten.spec
-          mapfile -t build_requires < <(sed -n 's/^BuildRequires:[[:space:]]*//p' "$spec")
+          mapfile -t build_requires < <(sed -n 's/^BuildRequires:[[:space:]]*//p' "$spec" | grep -v 'wpe-')
           dnf -y install "${build_requires[@]}" kf6-kirigami qt6-qtdeclarative procps-ng
-          pkg-config --modversion wpe-webkit-2.0 wpe-platform-2.0 wpe-platform-headless-2.0
+          # WPE WebKit is not packaged for Fedora 45 (tracker #1029). Use it when it is.
+          if dnf -y install 'pkgconfig(wpe-webkit-2.0)' 'pkgconfig(wpe-platform-2.0)' 'pkgconfig(wpe-platform-headless-2.0)'; then
+            echo "HAVE_WPE=1" >> "$GITHUB_ENV"
+          else
+            echo "HAVE_WPE=0" >> "$GITHUB_ENV"
+            echo "::warning::WPE WebKit is not available; building and testing without the WebKit core"
+          fi
       - name: Build and run the core and engine tests
         shell: bash
         env:
@@ -62,7 +68,35 @@ jobs:
           meson setup build --prefix=/usr --libdir=lib64
           meson compile -C build
           meson test -C build --print-errorlogs --verbose
+      - name: Shell without an engine (route and dialog only)
+        if: env.HAVE_WPE != '1'
+        shell: bash
+        env:
+          QT_QPA_PLATFORM: offscreen
+          QT_QUICK_BACKEND: software
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          export XDG_RUNTIME_DIR="$(mktemp -d)" HOME="$(mktemp -d)" BENZAITEN_ENGINE_DIR="$(mktemp -d)"
+          run() { # name layout address
+            env BENZAITEN_TEST_LOG="evidence/$1.log" BENZAITEN_TEST_SCREENSHOT="evidence/$1.png" \
+                BENZAITEN_TEST_QUIT_AFTER_MS=8000 BENZAITEN_TEST_LAYOUT="$2" \
+                timeout 60 build/shell/linux/benzaiten "$3" > "evidence/$1.out" 2>&1 || { cat "evidence/$1.out"; exit 1; }
+            echo "== $1"; cat "evidence/$1.log"
+          }
+          run noengine-wide wide ""
+          grep -Fx "LAYOUT wide" evidence/noengine-wide.log
+          grep -Fx "STATE noengine" evidence/noengine-wide.log
+          run noengine-narrow narrow ""
+          grep -Fx "LAYOUT narrow" evidence/noengine-narrow.log
+          onion=benzaitenfixtureaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.onion
+          run onion-noengine wide "$onion"
+          grep -q "^ROUTE onion https://$onion/" evidence/onion-noengine.log
+          grep -q "^DIALOG onion https://$onion/" evidence/onion-noengine.log
+          run i2p-noengine wide "benzaitenfixture.i2p"
+          grep -Fx "NOTAVAILABLE i2p" evidence/i2p-noengine.log
       - name: Build the RPMs
+        if: env.HAVE_WPE == '1'
         shell: bash
         run: |
           set -euo pipefail
@@ -76,6 +110,7 @@ jobs:
           (cd out && sha256sum ./*.rpm source-revision.txt > SHA256SUMS)
           ls -l out
       - name: Install the RPMs and test the installed browser
+        if: env.HAVE_WPE == '1'
         shell: bash
         env:
           WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS: "1"

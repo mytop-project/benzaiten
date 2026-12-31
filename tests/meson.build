@@ -1,7 +1,7 @@
 core_test = executable('core-test', 'core-test.c', dependencies: core_dep)
 test('core', core_test, args: [meson.current_build_dir()])
 
-if get_option('webkit_engine')
+if have_webkit
   gio_dep = dependency('gio-2.0')
   engine_test = executable('engine-test', 'engine-test.c', dependencies: [core_dep, gio_dep])
   # The build tree has the manifest beside the built module.

@@ -9,7 +9,9 @@ engine_dir = get_option('prefix') / get_option('libdir') / 'benzaiten' / 'engine
 rei_inc = include_directories('include')
 
 subdir('core')
-if get_option('webkit_engine')
+wpe_webkit = dependency('wpe-webkit-2.0', required: get_option('webkit_engine'))
+have_webkit = wpe_webkit.found()
+if have_webkit
   subdir('engines/webkit-wpe')
 endif
 if get_option('linux_shell')

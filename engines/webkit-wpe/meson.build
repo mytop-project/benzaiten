@@ -1,4 +1,3 @@
-wpe_webkit = dependency('wpe-webkit-2.0')
 wpe_platform = dependency('wpe-platform-2.0')
 wpe_headless = dependency('wpe-platform-headless-2.0')
 webkit_engine = shared_module('benzaiten-engine-webkit-wpe', 'engine.c',

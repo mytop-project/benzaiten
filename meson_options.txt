@@ -1,2 +1,2 @@
-option('webkit_engine', type: 'boolean', value: true, description: 'Build the WebKit (WPE) engine core')
+option('webkit_engine', type: 'feature', value: 'auto', description: 'Build the WebKit (WPE) engine core')
 option('linux_shell', type: 'boolean', value: true, description: 'Build the Qt/Kirigami Linux shell')
