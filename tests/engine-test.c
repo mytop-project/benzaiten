@@ -185,15 +185,20 @@ static int kill_web_processes(void)
     if (!d) return 0;
     struct dirent *e;
     while ((e = readdir(d))) {
-        char path[300], comm[64] = "";
-        g_snprintf(path, sizeof path, "/proc/%s/comm", e->d_name);
-        FILE *f = fopen(path, "r");
-        if (!f) continue;
-        if (fgets(comm, sizeof comm, f) && g_str_has_prefix(comm, "WPEWebProcess")) {
+        /* WebKit's WPEWebProcess, or a Chromium renderer (--type=renderer). */
+        char path[300];
+        g_snprintf(path, sizeof path, "/proc/%s/cmdline", e->d_name);
+        gchar *cmd = NULL;
+        gsize len = 0;
+        if (!g_file_get_contents(path, &cmd, &len, NULL))
+            continue;
+        for (gsize i = 0; i + 1 < len; i++)
+            if (cmd[i] == '\0') cmd[i] = ' ';
+        if (strstr(cmd, "WPEWebProcess") || strstr(cmd, "--type=renderer")) {
             kill((pid_t)atoi(e->d_name), SIGKILL);
             killed++;
         }
-        fclose(f);
+        g_free(cmd);
     }
     closedir(d);
     return killed;

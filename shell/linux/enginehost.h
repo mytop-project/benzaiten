@@ -30,8 +30,6 @@ public:
 
     // CI hook: writes a line to the test log when BENZAITEN_TEST_LOG is set.
     Q_INVOKABLE void testLog(const QString &line) const;
-    // Opens another browser window (a new process in M0).
-    Q_INVOKABLE void newWindow() const;
 
     const rei_engine_vtable *vtable() const { return m_vt; }
     rei_engine *engine() const { return m_engine; }

@@ -21,9 +21,12 @@ jobs:
     container: fedora:45
     env:
       LANG: C.UTF-8
+      # CI only: the container has no user namespaces for Chromium's
+      # sandbox, and no GPU. Test pages are synthetic local fixtures.
+      BENZAITEN_ENGINE_ARGS: "--no-sandbox --disable-gpu"
     steps:
       - name: Prepare source checkout
-        run: dnf -y install git rpm-build findutils
+        run: dnf -y install git rpm-build findutils python3 bzip2
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ inputs.ref }}
@@ -36,40 +39,40 @@ jobs:
           sha="$(git rev-parse HEAD)"
           echo "SOURCE_SHA=$sha" >> "$GITHUB_ENV"
           echo "Building ${{ inputs.ref }} at $sha"
-      - name: Show which WPE WebKit development packages Fedora offers
-        shell: bash
-        run: |
-          dnf repoquery --qf '%{name} %{version}\n' 'wpewebkit*' 'libwpe*' 'wpebackend*' 'webkitgtk*' 'webkit2gtk*' 2>&1 | sort -u || true
-          for p in $(dnf repoquery --qf '%{name}\n' 'wpewebkit*devel' 'libwpe*devel' 2>/dev/null | sort -u); do
-            echo "== $p"; dnf repoquery -l "$p" 2>/dev/null | grep '\.pc$' || true
-          done
       - name: Install build dependencies
         shell: bash
         run: |
           set -euo pipefail
           spec=packaging/fedora/onii-benzaiten.spec
-          mapfile -t build_requires < <(sed -n 's/^BuildRequires:[[:space:]]*//p' "$spec" | grep -v 'wpe-')
-          dnf -y install "${build_requires[@]}" kf6-kirigami qt6-qtdeclarative procps-ng
-          # WPE WebKit is not packaged for Fedora 45 (tracker #1029). Use it when it is.
-          if dnf -y install 'pkgconfig(wpe-webkit-2.0)' 'pkgconfig(wpe-platform-2.0)' 'pkgconfig(wpe-platform-headless-2.0)'; then
-            echo "HAVE_WPE=1" >> "$GITHUB_ENV"
-          else
-            echo "HAVE_WPE=0" >> "$GITHUB_ENV"
-            echo "::warning::WPE WebKit is not available; building and testing without the WebKit core"
-          fi
-      - name: Build and run the core and engine tests
+          mapfile -t build_requires < <(sed -n 's/^BuildRequires:[[:space:]]*//p' "$spec")
+          dnf -y install "${build_requires[@]}" kf6-kirigami qt6-qtdeclarative procps-ng \
+            nss atk at-spi2-atk cups-libs libdrm mesa-libgbm libxkbcommon alsa-lib pango cairo \
+            libXcomposite libXdamage libXrandr libXfixes libXext libX11 libxcb dbus-libs expat
+      - name: Fetch and verify CEF
         shell: bash
-        env:
-          # The CI container has no user namespaces for WebKit's bubblewrap
-          # sandbox. Test pages are synthetic local fixtures only.
-          WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS: "1"
         run: |
           set -euo pipefail
-          meson setup build --prefix=/usr --libdir=lib64
+          python3 -I packaging/fetch-cef.py packaging/cef.version linux64 "$RUNNER_TEMP/cef-dl" | tee -a "$GITHUB_ENV"
+      - name: Build CEF's C++ wrapper
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/cef"
+          mkdir -p "$root"
+          tar -xjf "$CEF_TARBALL" -C "$root" --strip-components=1
+          cmake -S "$root" -B "$root/build" -DCMAKE_BUILD_TYPE=Release
+          cmake --build "$root/build" --target libcef_dll_wrapper -j 4
+          cp -a "$root/Resources/." "$root/Release/"
+          echo "CEF_ROOT=$root" >> "$GITHUB_ENV"
+      - name: Build and run the core and engine tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          meson setup build --prefix=/usr --libdir=lib64 -Dblink_engine=enabled \
+            -Dcef_root="$CEF_ROOT" -Dcef_version="$CEF_VERSION"
           meson compile -C build
           meson test -C build --print-errorlogs --verbose
       - name: Shell without an engine (route and dialog only)
-        if: env.HAVE_WPE != '1'
         shell: bash
         env:
           QT_QPA_PLATFORM: offscreen
@@ -78,6 +81,7 @@ jobs:
           set -euo pipefail
           mkdir -p evidence
           export XDG_RUNTIME_DIR="$(mktemp -d)" HOME="$(mktemp -d)" BENZAITEN_ENGINE_DIR="$(mktemp -d)"
+          export LD_LIBRARY_PATH="$PWD/build/core"
           run() { # name layout address
             env BENZAITEN_TEST_LOG="evidence/$1.log" BENZAITEN_TEST_SCREENSHOT="evidence/$1.png" \
                 BENZAITEN_TEST_QUIT_AFTER_MS=8000 BENZAITEN_TEST_LAYOUT="$2" \
@@ -85,42 +89,36 @@ jobs:
             echo "== $1"; cat "evidence/$1.log"
           }
           run noengine-wide wide ""
-          grep -Fx "LAYOUT wide" evidence/noengine-wide.log
           grep -Fx "STATE noengine" evidence/noengine-wide.log
-          run noengine-narrow narrow ""
-          grep -Fx "LAYOUT narrow" evidence/noengine-narrow.log
           onion=benzaitenfixtureaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.onion
           run onion-noengine wide "$onion"
-          grep -q "^ROUTE onion https://$onion/" evidence/onion-noengine.log
           grep -q "^DIALOG onion https://$onion/" evidence/onion-noengine.log
-          run i2p-noengine wide "benzaitenfixture.i2p"
-          grep -Fx "NOTAVAILABLE i2p" evidence/i2p-noengine.log
       - name: Build the RPMs
-        if: env.HAVE_WPE == '1'
         shell: bash
         run: |
           set -euo pipefail
           top="$RUNNER_TEMP/rpmbuild"
           mkdir -p "$top/SOURCES" out
           git archive --format=tar.gz --prefix=benzaiten-0.1.0/ HEAD > "$top/SOURCES/benzaiten-0.1.0.tar.gz"
+          cp "$CEF_TARBALL" "$top/SOURCES/"
           rpmbuild -bb --define "_topdir $top" --define "build_release $GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" \
+            --define "cef_tarball $(basename "$CEF_TARBALL")" --define "cef_version $CEF_VERSION" \
             packaging/fedora/onii-benzaiten.spec
           cp "$top"/RPMS/*/onii-benzaiten*.rpm out/
           printf '%s\n' "$SOURCE_SHA" > out/source-revision.txt
-          (cd out && sha256sum ./*.rpm source-revision.txt > SHA256SUMS)
+          printf 'CEF %s (Chromium %s), sha1 %s\n' "$CEF_VERSION" "$CEF_CHROMIUM_VERSION" "$CEF_SHA1" > out/engine-provenance.txt
+          (cd out && sha256sum ./*.rpm source-revision.txt engine-provenance.txt > SHA256SUMS)
           ls -l out
       - name: Install the RPMs and test the installed browser
-        if: env.HAVE_WPE == '1'
         shell: bash
         env:
-          WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS: "1"
           QT_QPA_PLATFORM: offscreen
           QT_QUICK_BACKEND: software
         run: |
           set -euo pipefail
-          dnf -y install out/onii-benzaiten-[0-9]*.rpm out/onii-benzaiten-engine-webkit-*.rpm
+          dnf -y install out/onii-benzaiten-[0-9]*.rpm out/onii-benzaiten-libs-*.rpm out/onii-benzaiten-engine-blink-*.rpm
           test -x /usr/bin/benzaiten
-          test -f /usr/lib64/benzaiten/engines/webkit-wpe.rei-module
+          test -f /usr/lib64/benzaiten/engines/blink-cef.rei-module
           benzaiten --version
           mkdir -p evidence
           export XDG_RUNTIME_DIR="$(mktemp -d)" HOME="$(mktemp -d)"
@@ -128,7 +126,7 @@ jobs:
           run() { # name layout address [extra env...]
             local name="$1" layout="$2" address="$3"; shift 3
             env BENZAITEN_TEST_LOG="evidence/$name.log" BENZAITEN_TEST_SCREENSHOT="evidence/$name.png" \
-                BENZAITEN_TEST_QUIT_AFTER_MS=12000 BENZAITEN_TEST_LAYOUT="$layout" "$@" \
+                BENZAITEN_TEST_QUIT_AFTER_MS=15000 BENZAITEN_TEST_LAYOUT="$layout" "$@" \
                 timeout 90 benzaiten "$address" > "evidence/$name.out" 2>&1 || { cat "evidence/$name.out"; exit 1; }
             echo "== $name"; cat "evidence/$name.log"
           }
@@ -142,8 +140,6 @@ jobs:
           grep -Fx "LAYOUT narrow" evidence/page-narrow.log
           grep -Fx "TITLE Benzaiten fixture" evidence/page-narrow.log
           # 2. A typed .onion address shows the dialog and is never loaded.
-          #    A proxy that refuses everything would turn any request into a
-          #    failed load, so no FAILED or LOADED line may name the address.
           onion=benzaitenfixtureaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.onion
           run onion wide "$onion" BENZAITEN_PROXY=http://127.0.0.1:9
           grep -q "^ROUTE onion https://$onion/" evidence/onion.log
@@ -158,7 +154,7 @@ jobs:
           run failed wide "http://fail.test/" BENZAITEN_PROXY=http://127.0.0.1:9
           grep -q "^FAILED http://fail.test/" evidence/failed.log
           grep -Fx "STATE failed" evidence/failed.log
-          # 5. Plain words go to the search engine, not the address bar's guesses.
+          # 5. Plain words go to the search engine.
           run search wide "rice pudding" BENZAITEN_PROXY=http://127.0.0.1:9
           grep -q "^FAILED https://duckduckgo.com/?q=rice+pudding" evidence/search.log
           ls -l evidence

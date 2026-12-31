@@ -161,6 +161,7 @@ typedef struct {
     uint32_t keyval;      /* XKB keysym */
     uint32_t keycode;     /* hardware keycode */
     uint32_t touch_id;
+    uint32_t unicode;     /* character the key produces, 0 if none */
 } rei_input_event;
 
 typedef struct {

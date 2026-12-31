@@ -1,0 +1,10 @@
+# Benzaiten engine module manifest
+id = blink-cef
+name = Blink
+engine_version = @ENGINE_VERSION@
+library = @LIBRARY@
+rei_min = 0.1
+rei_max = 0.1
+platforms = linux
+license = BSD-3-Clause (CEF, Chromium), GPL-3.0-or-later (adapter)
+channel = unstable

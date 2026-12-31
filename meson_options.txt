@@ -1,2 +1,5 @@
-option('webkit_engine', type: 'feature', value: 'auto', description: 'Build the WebKit (WPE) engine core')
+option('blink_engine', type: 'feature', value: 'auto', description: 'Build the Blink engine core through CEF (needs cef_root)')
+option('cef_root', type: 'string', value: '', description: 'Extracted CEF minimal distribution with libcef_dll_wrapper built in build/')
+option('cef_version', type: 'string', value: 'unknown', description: 'CEF version, for the module manifest')
+option('webkit_engine', type: 'feature', value: 'disabled', description: 'Build the WebKit (WPE) engine core (milestone M1)')
 option('linux_shell', type: 'boolean', value: true, description: 'Build the Qt/Kirigami Linux shell')

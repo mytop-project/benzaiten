@@ -6,7 +6,6 @@
 #include <QAbstractEventDispatcher>
 #include <QCoreApplication>
 #include <QDir>
-#include <QProcess>
 #include <QStandardPaths>
 #include <QThread>
 
@@ -115,9 +114,4 @@ QString EngineHost::engineVersion() const
 void EngineHost::testLog(const QString &line) const
 {
     TestLog::write(line);
-}
-
-void EngineHost::newWindow() const
-{
-    QProcess::startDetached(QCoreApplication::applicationFilePath(), {});
 }

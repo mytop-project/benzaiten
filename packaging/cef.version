@@ -1,0 +1,3 @@
+# CEF build used for the Blink core. "stable" takes the newest stable Linux
+# build from CEF's official build index; a full version string pins one.
+stable

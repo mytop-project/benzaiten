@@ -26,6 +26,8 @@ Kirigami.ApplicationWindow {
         { name: "Wikipedia", template: "https://en.wikipedia.org/w/index.php?search=%s" }
     ]
     property int searchEngineIndex: 0
+    // What the first tab opens; later windows start empty.
+    property string initialText: startText
 
     onNarrowChanged: EngineHost.testLog("LAYOUT " + (narrow ? "narrow" : "wide"))
 
@@ -70,7 +72,8 @@ Kirigami.ApplicationWindow {
 
     Component.onCompleted: {
         EngineHost.testLog("LAYOUT " + (narrow ? "narrow" : "wide"))
-        newTab(startText)
+        newTab(initialText)
+        visible = true
     }
 
     Shortcut { sequence: "Ctrl+L"; onActivated: root.focusAddress() }
@@ -93,7 +96,7 @@ Kirigami.ApplicationWindow {
                         onTriggered: root.currentView.loading ? root.currentView.stop() : root.currentView.reload() }
         QQC2.MenuSeparator { visible: root.narrow; height: visible ? implicitHeight : 0 }
         QQC2.MenuItem { text: qsTr("New tab"); icon.name: "tab-new"; onTriggered: root.newTab("") }
-        QQC2.MenuItem { text: qsTr("New window"); icon.name: "window-new"; onTriggered: EngineHost.newWindow() }
+        QQC2.MenuItem { text: qsTr("New window"); icon.name: "window-new"; onTriggered: Qt.createComponent(Qt.resolvedUrl("Main.qml")).createObject(null, { initialText: "" }) }
         QQC2.MenuSeparator {}
         QQC2.MenuItem { text: qsTr("About engines"); icon.name: "help-about"; onTriggered: root.pageStack.layers.push(aboutEngines) }
         QQC2.MenuItem { text: qsTr("Quit"); icon.name: "application-exit"; visible: !root.narrow; height: visible ? implicitHeight : 0; onTriggered: Qt.quit() }

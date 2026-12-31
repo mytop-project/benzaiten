@@ -63,7 +63,7 @@ Callbacks (each may be NULL): `frame`, `uri_changed`, `title_changed`, `load_eve
 
 ## 7. Input
 
-`rei_input_event` carries pointer (logical pixels, buttons 1 to 3), scroll (pixel deltas), keyboard (XKB keysym and hardware keycode) and touch (id and position).
+`rei_input_event` carries pointer (logical pixels, buttons 1 to 3), scroll (pixel deltas), keyboard (XKB keysym, hardware keycode and the character the key produces) and touch (id and position).
 
 ## 8. Engine-specific feature channel
 

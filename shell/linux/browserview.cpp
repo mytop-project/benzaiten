@@ -432,6 +432,9 @@ void BrowserView::sendKey(rei_input_type type, QKeyEvent *e)
     ev.modifiers = reiModifiers(e->modifiers());
     ev.keyval = e->nativeVirtualKey();   // XKB keysym on Wayland and X11
     ev.keycode = e->nativeScanCode();
+    const QString text = e->text();
+    if (!text.isEmpty() && text.at(0).isPrint())
+        ev.unicode = text.toUcs4().value(0);
     m_vt->input(m_view, &ev);
 }
 

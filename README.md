@@ -10,10 +10,11 @@ Design of record: [tracker #1029](https://github.com/mytop-project/tracker/issue
 |---|---|
 | `spec/rei.md`, `include/rei/rei.h` | The engine interface (REI 0.1) |
 | `spec/core-api.md`, `core/` | The engine-neutral shell core, standard C |
-| `engines/webkit-wpe/` | WebKit core for Linux, on WPE WebKit |
+| `engines/blink-cef/` | Blink core for Linux, on CEF with off-screen rendering (M0) |
+| `engines/webkit-wpe/` | WebKit core on WPE WebKit (M1; not built yet, Fedora 45 doesn't ship WPE) |
 | `shell/linux/` | Linux shell, Qt 6 / QML with Kirigami |
 | `tests/` | Core unit tests, headless engine test, synthetic fixtures |
-| `packaging/fedora/` | RPM spec |
+| `packaging/` | RPM spec, pinned CEF version and its fetch script |
 | `.github/workflows/` | Manual-dispatch CI and the unstable release flow |
 
 ## Status

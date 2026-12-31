@@ -9,6 +9,14 @@ engine_dir = get_option('prefix') / get_option('libdir') / 'benzaiten' / 'engine
 rei_inc = include_directories('include')
 
 subdir('core')
+# M0 engine: Blink through CEF (spec 0.6 section 13). WebKit is M1.
+have_blink = get_option('cef_root') != '' and not get_option('blink_engine').disabled()
+if get_option('blink_engine').enabled() and not have_blink
+  error('blink_engine is enabled but cef_root is not set')
+endif
+if have_blink
+  subdir('engines/blink-cef')
+endif
 wpe_webkit = dependency('wpe-webkit-2.0', required: get_option('webkit_engine'))
 have_webkit = wpe_webkit.found()
 if have_webkit
