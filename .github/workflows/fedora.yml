@@ -121,7 +121,7 @@ jobs:
           mkdir -p evidence
           export XDG_RUNTIME_DIR="$(mktemp -d)" HOME="$(mktemp -d)"
           # A. The browser installs without an engine and says so.
-          dnf -y install --setopt=install_weak_deps=False out/onii-benzaiten-[0-9]*.rpm out/onii-benzaiten-libs-*.rpm
+          dnf -y install --setopt=install_weak_deps=False out/onii-benzaiten-[0-9]*.rpm out/onii-benzaiten-libs-[0-9]*.rpm
           test -x /usr/bin/benzaiten
           ! rpm -q onii-benzaiten-engine-blink >/dev/null 2>&1 || exit 1
           rpm -q --recommends onii-benzaiten | grep -Fx onii-benzaiten-engine-blink
