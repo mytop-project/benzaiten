@@ -383,13 +383,13 @@ public:
 
     // Life span: popups never open engine windows; the shell decides.
     bool OnBeforePopup(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, int, const CefString &target_url, const CefString &,
-                       WindowOpenDisposition, bool user_gesture, const CefPopupFeatures &, CefWindowInfo &,
+                       CefLifeSpanHandler::WindowOpenDisposition, bool user_gesture, const CefPopupFeatures &, CefWindowInfo &,
                        CefRefPtr<CefClient> &, CefBrowserSettings &, CefRefPtr<CefDictionaryValue> &, bool *)
     {
         return popup(target_url.ToString(), user_gesture);
     }
     bool OnBeforePopup(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, const CefString &target_url, const CefString &,
-                       WindowOpenDisposition, bool user_gesture, const CefPopupFeatures &, CefWindowInfo &,
+                       CefLifeSpanHandler::WindowOpenDisposition, bool user_gesture, const CefPopupFeatures &, CefWindowInfo &,
                        CefRefPtr<CefClient> &, CefBrowserSettings &, CefRefPtr<CefDictionaryValue> &, bool *)
     {
         return popup(target_url.ToString(), user_gesture);
