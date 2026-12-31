@@ -139,7 +139,9 @@ int bz_manifest_parse(const char *path, bz_module_info *out, char *err, size_t e
         set_err(err, err_len, "library path too long", library);
         return 0;
     }
-    snprintf(out->library, sizeof out->library, "%.*s/%s", (int)dir_len, dir, library);
+    memcpy(out->library, dir, dir_len);
+    out->library[dir_len] = '/';
+    memcpy(out->library + dir_len + 1, library, strlen(library) + 1);
     return 1;
 }
 

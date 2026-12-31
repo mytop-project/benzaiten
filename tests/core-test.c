@@ -8,7 +8,7 @@
 #include <string.h>
 
 static int failures;
-#define CHECK(cond, ...) do { printf((cond) ? "ok   " : "FAIL "); if (!(cond)) failures++; printf(__VA_ARGS__); printf("\n"); } while (0)
+#define CHECK(cond, ...) do { int ok_ = (cond) ? 1 : 0; printf(ok_ ? "ok   " : "FAIL "); if (!ok_) failures++; printf(__VA_ARGS__); printf("\n"); } while (0)
 
 static void host_is(const char *uri, const char *expected)
 {
