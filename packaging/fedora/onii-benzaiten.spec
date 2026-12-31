@@ -63,21 +63,24 @@ The C headers of the Rainbow Engine Interface (REI) and libbenzaiten-core.
 
 %prep
 %autosetup -n benzaiten-%{version}
-mkdir -p cef
-tar -xaf %{SOURCE1} -C cef --strip-components=1
+# CEF goes beside the source tree: meson refuses dependencies inside it.
+rm -rf ../cef && mkdir -p ../cef
+tar -xaf %{SOURCE1} -C ../cef --strip-components=1
+cp ../cef/LICENSE.txt CEF-LICENSE.txt
 
 %build
-cmake -S cef -B cef/build -DCMAKE_BUILD_TYPE=Release
-cmake --build cef/build --target libcef_dll_wrapper -j %{?_smp_build_ncpus}%{!?_smp_build_ncpus:2}
-cp -a cef/Resources/. cef/Release/
-%meson -Dblink_engine=enabled -Dcef_root="$PWD/cef" -Dcef_version=%{cef_version}
+cefdir="$(realpath ../cef)"
+cmake -S "$cefdir" -B "$cefdir/build" -DCMAKE_BUILD_TYPE=Release
+cmake --build "$cefdir/build" --target libcef_dll_wrapper -j %{?_smp_build_ncpus}%{!?_smp_build_ncpus:2}
+cp -a "$cefdir/Resources/." "$cefdir/Release/"
+%meson -Dblink_engine=enabled -Dcef_root="$cefdir" -Dcef_version=%{cef_version}
 %meson_build
 
 %install
 %meson_install
 rt=%{buildroot}%{_libdir}/benzaiten/engines/blink-cef
 mkdir -p "$rt"
-cp -a cef/Release/. "$rt"/
+cp -a ../cef/Release/. "$rt"/
 # The setuid sandbox helper is not installed setuid; Chromium uses the
 # user-namespace sandbox, which Fedora allows.
 rm -f "$rt"/chrome-sandbox "$rt"/*.a
@@ -94,7 +97,7 @@ rm -f "$rt"/chrome-sandbox "$rt"/*.a
 
 %files engine-blink
 %license LICENSE
-%license cef/LICENSE.txt
+%license CEF-LICENSE.txt
 %dir %{_libdir}/benzaiten
 %dir %{_libdir}/benzaiten/engines
 %{_libdir}/benzaiten/engines/libbenzaiten-engine-blink-cef.so
