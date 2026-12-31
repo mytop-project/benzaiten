@@ -213,7 +213,7 @@ void BrowserView::cbFrame(void *ud, const rei_frame *f)
 void BrowserView::cbUri(void *ud, const char *uri)
 {
     auto *self = static_cast<BrowserView *>(ud);
-    self->m_uri = QString::fromUtf8(uri);
+    self->m_uri = qstrcmp(uri, "about:blank") == 0 ? QString() : QString::fromUtf8(uri);
     TestLog::write(QStringLiteral("URI %1").arg(self->m_uri));
     Q_EMIT self->uriChanged();
 }
@@ -221,7 +221,7 @@ void BrowserView::cbUri(void *ud, const char *uri)
 void BrowserView::cbTitle(void *ud, const char *title)
 {
     auto *self = static_cast<BrowserView *>(ud);
-    self->m_title = QString::fromUtf8(title);
+    self->m_title = qstrcmp(title, "about:blank") == 0 ? QString() : QString::fromUtf8(title);
     TestLog::write(QStringLiteral("TITLE %1").arg(self->m_title));
     Q_EMIT self->titleChanged();
 }
@@ -239,7 +239,10 @@ void BrowserView::cbLoad(void *ud, rei_load_event e, const char *uri, int code, 
         break;
     case REI_LOAD_FINISHED:
         self->setLoading(false);
-        if (self->m_state == Loading)
+        // The engine's empty page is the shell's New tab state.
+        if (qstrcmp(uri, "about:blank") == 0)
+            self->setState(Blank);
+        else if (self->m_state == Loading)
             self->setState(Loaded);
         TestLog::write(QStringLiteral("LOADED %1").arg(QString::fromUtf8(uri)));
         break;
